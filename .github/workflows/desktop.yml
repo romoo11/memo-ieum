@@ -1,0 +1,65 @@
+# 윈도우와 맥 설치 파일을 만들고, 실제로 설치해서 켜 본 뒤, main에서만 내려받기로 올립니다.
+name: desktop
+on:
+  push:
+    branches: [main, desktop-build]
+    paths: ['electron/**', 'index.html', '.github/workflows/desktop.yml']
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults: { run: { working-directory: electron, shell: bash } }
+    env: { CHECK_SERVER: '1', CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm, cache-dependency-path: electron/package-lock.json }
+      - run: npm ci
+      - run: npm run build
+      - name: 윈도우에 설치하고 켜 보기
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p shots
+          powershell -Command "Start-Process -Wait dist/MemoPan-Windows.exe -ArgumentList '/S'"
+          ls "$USERPROFILE/Desktop" "$LOCALAPPDATA/Programs"
+          exe=$(find "$LOCALAPPDATA/Programs" -name 'MemoPan.exe' | head -1); echo "$exe"
+          node check.js "$exe" shots
+      - name: 맥에 옮기고 켜 보기
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p shots mnt
+          hdiutil attach dist/MemoPan-Mac.dmg -mountpoint mnt -nobrowse -quiet
+          ls mnt; cp -R mnt/MemoPan.app /Applications/; hdiutil detach mnt -quiet
+          codesign --verify --deep --strict --verbose=2 /Applications/MemoPan.app
+          lipo -archs /Applications/MemoPan.app/Contents/MacOS/MemoPan
+          node check.js /Applications/MemoPan.app/Contents/MacOS/MemoPan shots
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: ${{ runner.os }}
+          path: |
+            electron/dist/MemoPan-*.exe
+            electron/dist/MemoPan-*.dmg
+            electron/shots
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { merge-multiple: true, path: out }
+      - run: |
+          f=$(find out -name 'MemoPan-Windows.exe' -o -name 'MemoPan-Mac.dmg'); ls -l $f
+          gh release view desktop >/dev/null 2>&1 || gh release create desktop --target "$GITHUB_SHA" --title '메모판 컴퓨터용' --notes '윈도우는 MemoPan-Windows.exe, 맥은 MemoPan-Mac.dmg 를 받으세요.'
+          gh release upload desktop $f --clobber

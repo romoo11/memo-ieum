@@ -1,8 +1,29 @@
 {
   "name": "glass-memo",
   "version": "1.0.0",
+  "private": true,
   "description": "유리 메모판 데스크톱 위젯",
+  "author": "memo-ieum",
   "main": "main.js",
-  "scripts": { "start": "electron ." },
-  "devDependencies": { "electron": "^38.0.0" }
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --publish never",
+    "check": "node check.js"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0",
+    "playwright-core": "^1.56.0"
+  },
+  "build": {
+    "appId": "io.github.romoo11.memo-ieum",
+    "productName": "MemoPan",
+    "publish": null,
+    "files": ["main.js", "preload.js", { "from": "..", "to": ".", "filter": ["index.html"] }],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "../icon-512.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "shortcutName": "메모판", "createDesktopShortcut": "always", "artifactName": "MemoPan-Windows.${ext}" },
+    "mac": { "target": [{ "target": "dmg", "arch": ["universal"] }], "icon": "../icon-512.png", "category": "public.app-category.productivity", "identity": "-", "hardenedRuntime": false },
+    "dmg": { "artifactName": "MemoPan-Mac.${ext}" },
+    "linux": { "target": ["dir"], "icon": "../icon-512.png" }
+  }
 }

@@ -2,7 +2,7 @@ const { app, BrowserWindow, globalShortcut, ipcMain, screen } = require('electro
 const fs = require('fs');
 const path = require('path');
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) app.exit(); // 이미 켜져 있으면 두 번째는 바로 끝냄
 let win;
 const file = () => path.join(app.getPath('userData'), 'window.json');
 
@@ -26,7 +26,9 @@ app.whenReady().then(() => {
     fullscreenable: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false }
   });
-  win.loadFile(path.join(__dirname, '..', 'index.html'));
+  win.loadFile(app.isPackaged ? path.join(__dirname, 'index.html') : path.join(__dirname, '..', 'index.html'));
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', e => e.preventDefault()); // 메모판 밖의 페이지는 열지 않음
   win.on('close', () => fs.writeFileSync(file(), JSON.stringify(win.getBounds())));
 
   ipcMain.on('pin', (_, v) => { win.setAlwaysOnTop(v, 'floating'); win.setMovable(!v); });
