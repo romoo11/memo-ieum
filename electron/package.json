@@ -1,0 +1,8 @@
+{
+  "name": "glass-memo",
+  "version": "1.0.0",
+  "description": "유리 메모판 데스크톱 위젯",
+  "main": "main.js",
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "^38.0.0" }
+}
