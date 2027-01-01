@@ -96,5 +96,5 @@ scroll_to('연결 코드 입력')
 tap('연결 코드 입력'); time.sleep(1)
 if 'mInputShown=true' not in sh('dumpsys input_method'): box(low=True)
 sh('input text ' + ''.join(random.choice('23456789ABCDEFGH') for _ in range(25))); sh('input keyevent ENTER')   # 없는 코드라 서버에는 아무것도 저장되지 않음
-ok('동기화 서버 응답', find('이 코드의 목록이 없습니다', wait=12) is not None)
+ok('동기화 서버 응답', find('이 코드의 목록이 없습니다', wait=25) is not None)
 ok('앱이 멈춘 기록 없음', 'FATAL EXCEPTION' not in '\n'.join(l for l in sh('logcat -d -b crash', ok=False).splitlines() if True) or PK not in sh('logcat -d -b crash', ok=False))

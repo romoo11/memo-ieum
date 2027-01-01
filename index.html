@@ -293,7 +293,7 @@ body.native header button{-webkit-app-region:no-drag}
     <h3>기기 간 동기화</h3>
     <p class="help" id="syncMsg" role="status"></p>
     <div class="bts" id="syncOff"><button class="bt p" id="bNewSync">동기화 시작</button><button class="bt" id="bJoin">연결 코드 입력</button></div>
-    <form id="joinF" hidden><input id="joinCode" class="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" aria-label="연결 코드"><div class="bts"><button class="bt p">연결</button></div></form>
+    <form id="joinF" hidden><input id="joinCode" class="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" aria-label="연결 코드"><div class="bts"><button class="bt p">연결</button></div><p class="help" id="joinMsg" role="status"></p></form>
     <div id="syncOn" hidden>
       <input id="myCode" class="code" readonly aria-label="내 연결 코드">
       <p class="help">다른 기기의 설정에서 이 코드를 입력하면 같은 목록이 됩니다. 코드를 아는 사람은 목록을 보고 고칠 수 있으니 비밀번호처럼 다뤄 주세요. 잃어버리면 복구할 수 없습니다.</p>
@@ -1059,10 +1059,10 @@ $('file').onchange = async e => { const f = e.target.files[0]; e.target.value = 
 $('paste').oninput = e => preview(e.target.value); $('bMerge').onclick = () => restore(false); $('bOver').onclick = () => restore(true);
 
 const copy = async (text, msg) => { try { await Platform.copy(text); toast(msg); } catch { $('myCode').select(); toast('자동 복사가 막혀 있습니다. 코드를 직접 복사해 주세요.'); } };
-const syncTry = async (btn, fn, ok) => { btn.disabled = true; try { await fn(); toast(ok); } catch (e) { toast({ missing: '이 코드의 목록이 없습니다. 코드를 다시 확인해 주세요.', busy: '지금은 새로 만들 수 없습니다. 한 시간쯤 뒤에 다시 시도해 주세요.', big: '기록이 너무 많아 동기화할 수 없습니다.', store: '이 브라우저에 저장할 수 없어 연결하지 못했습니다.' }[e.message] || '서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'); } btn.disabled = false; };
+const syncTry = async (btn, fn, ok, fail = toast) => { btn.disabled = true; try { await fn(); toast(ok); } catch (e) { fail({ missing: '이 코드의 목록이 없습니다. 코드를 다시 확인해 주세요.', busy: '지금은 새로 만들 수 없습니다. 한 시간쯤 뒤에 다시 시도해 주세요.', big: '기록이 너무 많아 동기화할 수 없습니다.', store: '이 브라우저에 저장할 수 없어 연결하지 못했습니다.' }[e.message] || '서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'); } btn.disabled = false; };
 $('bNewSync').onclick = e => syncTry(e.target, Sync.create, '동기화를 시작했습니다');
 $('bJoin').onclick = () => { $('joinF').hidden = !$('joinF').hidden; $('joinCode').focus(); };
-$('joinF').onsubmit = e => { e.preventDefault(); const c = Sync.norm($('joinCode').value); if (!c) return toast('연결 코드는 영문과 숫자 25자리입니다'); syncTry(e.submitter || $('bNewSync'), () => Sync.join(c), '목록을 연결했습니다'); };
+$('joinF').onsubmit = e => { e.preventDefault(); const say = m => { $('joinMsg').textContent = m; }, c = Sync.norm($('joinCode').value); if (!c) return say('연결 코드는 영문과 숫자 25자리입니다'); say('연결하는 중입니다'); syncTry(e.submitter || $('bNewSync'), () => Sync.join(c).then(() => say('')), '목록을 연결했습니다', say); };
 $('bCopyCode').onclick = () => copy(Sync.code(), '연결 코드를 복사했습니다');
 $('bCopyLink').onclick = () => copy(Platform.site() + '#c=' + Sync.code(), '연결 링크를 복사했습니다. 내 다른 기기에서만 여세요.');
 $('bCopyLink').hidden = !/^https?:$/.test(location.protocol);
