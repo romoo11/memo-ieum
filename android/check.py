@@ -8,11 +8,13 @@ def adb(*a, raw=False, ok=True):
     return r.stdout if raw else r.stdout.decode(errors='replace')
 def sh(c, **k): return adb('shell', c, **k)
 def nodes():
-    for _ in range(4):
-        sh('uiautomator dump /sdcard/u.xml', ok=False)
-        try: return list(ET.fromstring(sh('cat /sdcard/u.xml')).iter('node'))
-        except ET.ParseError: time.sleep(1)
-    return []
+    why = ''
+    for _ in range(6):
+        why = sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml 2>&1; echo; cat /sdcard/u.xml 2>/dev/null', ok=False)
+        i = why.find('<?xml')
+        try: return list(ET.fromstring(why[i:].strip().encode()).iter('node')) if i >= 0 else 1 / 0
+        except (ET.ParseError, ZeroDivisionError): time.sleep(2)
+    print('화면 읽기 실패:', why[:300], flush=True); return []
 def label(n): return (n.get('text') or '') + '|' + (n.get('content-desc') or '')
 def find(t, wait=25, pick=None):
     end = time.time() + wait
@@ -38,7 +40,7 @@ def home(): sh('input keyevent HOME'); time.sleep(2)
 
 sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put secure immersive_mode_confirmations confirmed')
 adb('install', '-r', sys.argv[1]); sh('logcat -c')
-open_app()
+open_app(); time.sleep(6); shot('start')
 ok('앱이 열림', find('화분에 물 주기', wait=60) is not None); time.sleep(2); shot('app')
 ok('바탕화면이 비치는 창', re.search(r'SHOW_WALLPAPER', sh(f'dumpsys window windows | grep -A25 {PK}/')) is not None)
 tap('할 일을 적고|새 할 일', pick=lambda n: 'EditText' in n.get('class')); sh('input text milk'); sh('input keyevent ENTER'); time.sleep(1); shot('typing')
