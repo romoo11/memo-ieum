@@ -49,13 +49,16 @@ if int(sh('getprop ro.build.version.sdk')) < 31:                          # 웹 
     ok('오래된 휴대폰에는 업데이트 안내', find('업데이트가 필요합니다') is not None); sys.exit()
 ok('앱이 열림', find('화분에 물 주기', wait=60) is not None); time.sleep(2); shot('app')
 ok('바탕화면이 비치는 창', re.search(r'SHOW_WALLPAPER', sh(f'dumpsys window windows | grep -A25 {PK}/')) is not None)
-box(); sh('input text milk'); sh('input keyevent ENTER'); time.sleep(1); shot('typing')
-ok('할 일 추가', find(r'^milk') is not None)
+box(); sh('input text milk'); sh('input keyevent ENTER'); time.sleep(3); shot('typing')
+row = lambda n: 'EditText' not in n.get('class')
+ok('엔터로 할 일 추가', find(r'^milk', pick=row, wait=8) is not None)
+ok('추가한 뒤 입력칸이 비워짐', not any('EditText' in n.get('class') and 'milk' in label(n) for n in nodes()))
 sh('input keyevent BACK') if 'mInputShown=true' in sh('dumpsys input_method') else None
-tap(r'^(설정)?\|?설정$|\|설정$')
+tap(r'^설정\||\|설정$')
+w = list(map(int, re.findall(r'\d+', sh('wm size'))))
 for _ in range(6):
     if find('홈 화면에 위젯 추가', wait=1): break
-    w = list(map(int, re.findall(r'\d+', sh('wm size')))); sh(f'input swipe {w[0]//2} {w[1]*88//100} {w[0]//2} {w[1]*62//100} 300'); time.sleep(1)
+    sh(f'input swipe {w[0]//2} {w[1]*88//100} {w[0]//2} {w[1]*62//100} 300'); time.sleep(1)
 tap('홈 화면에 위젯 추가', pick=lambda n: 'Button' in n.get('class'))
 shot('pin')
 tap(r'(?i)^add( automatically| to home screen)?\|', wait=20); time.sleep(3)
@@ -72,8 +75,8 @@ tap('할 일 추가', pick=lambda n: True); time.sleep(3)
 ok('위젯 + 로 입력칸 열림', 'mInputShown=true' in sh('dumpsys input_method')); sh('input text bread'); sh('input keyevent ENTER'); time.sleep(2); home()
 ok('적은 할 일이 위젯에 바로 보임', find(r'^bread', wait=10) is not None)
 sh(f'am force-stop {PK}'); open_app()
-ok('껐다 켜도 남음', find(r'^bread', wait=40) is not None)
-tap(r'\|설정$|^설정\|$')
+ok('껐다 켜도 남음', find(r'^bread', wait=40, pick=row) is not None)
+tap(r'^설정\||\|설정$')
 for _ in range(14):
     if find('연결 코드 입력', wait=0): break
     sh(f'input swipe {w[0]//2} {w[1]*88//100} {w[0]//2} {w[1]*62//100} 300'); time.sleep(.6)

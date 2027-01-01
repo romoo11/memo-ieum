@@ -1029,7 +1029,8 @@ $('pal').append(...PAL.map(c => { const b = el('button', { type: 'button', oncli
 document.querySelectorAll('[data-set]').forEach(i => i.addEventListener('input', () => set(i.dataset.set, i.type === 'checkbox' ? i.checked : +i.value)));
 repSelect($('newRep'), 'none');
 $('newText').value = U.draft || ''; $('newText').oninput = e => { U.draft = e.target.value; saveUI(); };
-$('newText').onkeydown = e => { if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault(); };       // 한글 조합 중 Enter로 중복 추가되는 문제 방지
+$('newText').onkeydown = e => { if (Platform.android && e.key === 'Enter') { e.preventDefault(); e.target.blur(); setTimeout(() => $('add').requestSubmit()); return; }   // 휴대폰 자판은 늘 조합 중이라, 조합을 끝낸 뒤 추가
+  if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault(); };       // 한글 조합 중 Enter로 중복 추가되는 문제 방지
 $('add').onsubmit = e => { e.preventDefault(); if (busy) return; if (addTodo($('newText').value, $('newRep').value)) { $('newText').value = U.draft = ''; $('newRep').value = 'none'; saveUI(); } $('newText').focus(); };
 $('bSample').onclick = () => { const old = S.todos.slice(), gone = old.filter(t => t.sample); S.todos = old.filter(t => !t.sample); save(); render(); toast('예시를 지웠습니다', () => { S.todos.push(...gone); save(); render(); }); };
 $('bPin').onclick = () => setPin(!U.pinned); $('bLock').onclick = () => setLock(!U.locked);
