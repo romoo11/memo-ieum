@@ -18,6 +18,10 @@ final class Board extends WebView {
     interface Host { default void idle() {} default void saveFile(String name, String text) {} default void gone() {} }
     static final String HOME = "https://appassets.androidplatform.net/index.html"; // 실제 서버가 아니라 앱 안의 파일로 연결되는 예약 주소
 
+    static boolean tooOld() {
+        try { return Integer.parseInt(WebView.getCurrentWebViewPackage().versionName.split("\\.")[0]) < 93; } catch (Exception e) { return false; }
+    }
+
     Board(Context c, Host host) {
         super(c);
         setBackgroundColor(Color.TRANSPARENT);

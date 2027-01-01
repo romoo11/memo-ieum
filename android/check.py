@@ -24,6 +24,10 @@ def find(t, wait=25, pick=None):
         if time.time() > end: return None
         time.sleep(1)
 def mid(n): a = list(map(int, re.findall(r'\d+', n.get('bounds')))); return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
+def box(low=False):                                                       # 글 적는 칸 (low: 가장 아래 칸)
+    m = sorted((mid(n)[::-1] for n in nodes() if 'EditText' in n.get('class')))
+    if not m: ok('글 적는 칸', False)
+    y, x = m[-1 if low else 0]; sh(f'input tap {x} {y}'); time.sleep(1.5)
 def tap(t, **k):
     n = find(t, **k)
     if n is None: shot('fail'); print([label(x) for x in nodes()]); raise SystemExit('못 찾음: ' + t)
@@ -33,7 +37,7 @@ def shot(name):
     subprocess.run(['convert', name + '.png', '-resize', '400x', '-quality', '62', name + '.jpg'], check=True)
     print(f'SHOT {name} ' + base64.b64encode(open(name + '.jpg', 'rb').read()).decode())
 def ok(name, v):
-    if not v: shot('fail'); print([label(x) for x in nodes()]); print(sh('logcat -d -t 150 *:W', ok=False)); raise SystemExit('실패: ' + name)
+    if not v: shot('fail'); print([label(x) for x in nodes()]); print(sh('logcat -d *:S chromium:V AndroidRuntime:E AppWidget:W RemoteViews:W', ok=False)[-5000:]); raise SystemExit('실패: ' + name)
     print('통과:', name, flush=True)
 def open_app(): sh(f'am start -W -n {PK}/.MainActivity'); time.sleep(2)
 def home(): sh('input keyevent HOME'); time.sleep(2)
@@ -41,9 +45,11 @@ def home(): sh('input keyevent HOME'); time.sleep(2)
 sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put secure immersive_mode_confirmations confirmed')
 adb('install', '-r', sys.argv[1]); sh('logcat -c')
 open_app(); time.sleep(6); shot('start')
+if int(sh('getprop ro.build.version.sdk')) < 31:                          # 웹 부품이 오래된 휴대폰: 빈 화면 대신 안내가 나와야 함
+    ok('오래된 휴대폰에는 업데이트 안내', find('업데이트가 필요합니다') is not None); sys.exit()
 ok('앱이 열림', find('화분에 물 주기', wait=60) is not None); time.sleep(2); shot('app')
 ok('바탕화면이 비치는 창', re.search(r'SHOW_WALLPAPER', sh(f'dumpsys window windows | grep -A25 {PK}/')) is not None)
-tap('할 일을 적고|새 할 일', pick=lambda n: 'EditText' in n.get('class')); sh('input text milk'); sh('input keyevent ENTER'); time.sleep(1); shot('typing')
+box(); sh('input text milk'); sh('input keyevent ENTER'); time.sleep(1); shot('typing')
 ok('할 일 추가', find(r'^milk') is not None)
 sh('input keyevent BACK') if 'mInputShown=true' in sh('dumpsys input_method') else None
 tap(r'^(설정)?\|?설정$|\|설정$')
@@ -72,7 +78,7 @@ for _ in range(14):
     if find('연결 코드 입력', wait=0): break
     sh(f'input swipe {w[0]//2} {w[1]*88//100} {w[0]//2} {w[1]*62//100} 300'); time.sleep(.6)
 tap('연결 코드 입력'); time.sleep(1)
-if 'mInputShown=true' not in sh('dumpsys input_method'): tap('XXXXX|^.*연결 코드', pick=lambda n: 'EditText' in n.get('class'))
+if 'mInputShown=true' not in sh('dumpsys input_method'): box(low=True)
 sh('input text ' + ''.join(random.choice('23456789ABCDEFGH') for _ in range(25))); sh('input keyevent ENTER')   # 없는 코드라 서버에는 아무것도 저장되지 않음
 ok('동기화 서버 응답', find('이 코드의 목록이 없습니다', wait=12) is not None)
 ok('앱이 멈춘 기록 없음', 'FATAL EXCEPTION' not in '\n'.join(l for l in sh('logcat -d -b crash', ok=False).splitlines() if True) or PK not in sh('logcat -d -b crash', ok=False))

@@ -22,7 +22,7 @@ public class WebJob extends JobService {
     static void stop(Context c) { c.getSystemService(JobScheduler.class).cancel(HOURLY); }
 
     @Override public boolean onStartJob(JobParameters p) {
-        if (MainActivity.visible) return false;                          // 열려 있는 메모판이 돌아올 때 직접 처리
+        if (MainActivity.visible || Board.tooOld()) return false;                          // 열려 있는 메모판이 돌아올 때 직접 처리
         if (board != null) end(false);
         job = p;
         board = new Board(this, new Board.Host() {

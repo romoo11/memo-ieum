@@ -10,6 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#5d2a20">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
+<script>window.memoAndroid&&document.documentElement.classList.add('android')</script>
 <style>
 /* ───────── 기본 토큰: --fs, --fc, --glass, --blur 등은 설정값이 JS로 주입됩니다 ───────── */
 :root{
@@ -21,8 +22,10 @@
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
 body{color-scheme:dark;background:#5d2a20;color:var(--ui);font:16px/1.5 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden;word-break:keep-all}
-body:is(.native,.android),html:has(body:is(.native,.android)){background:transparent}
-body:is(.native,.android) #wall{display:none}
+body.native,html:has(body.native){background:transparent}
+body.native #wall{display:none}
+html.android,html.android body{background:transparent}
+html.android #wall{display:none}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0}
 button:disabled{cursor:default}
@@ -1091,7 +1094,7 @@ setInterval(rollover, 20000);
 
 if (Platform.native) { document.body.classList.add('native'); $('bClose').hidden = false; $('bClose').onclick = Platform.close; $('wallF').hidden = true; $('ctF').hidden = false; $('bPlace').hidden = true; $('bPin').title = '항상 위 고정 (P)'; Platform.onUnlock(() => setLock(!U.locked)); }
 if (Platform.android) {
-  document.body.classList.add('android'); $('wallF').hidden = $('s-blur').parentNode.hidden = true; $('wgF').hidden = false;
+  $('wallF').hidden = $('s-blur').parentNode.hidden = true; $('wgF').hidden = false;
   $('bWidget').onclick = () => { if (!Platform.addWidget()) toast('이 휴대폰에서는 홈 화면 빈 곳을 길게 눌러 위젯에서 메모판을 골라 주세요.', null, 7000); };
   window.memoBack = () => closePanels(); window.memoResume = () => { settle(); rollover(); Sync.cycle(); };
   window.memoAdd = () => { closePanels(); if (!U.locked) $('newText').focus(); };

@@ -1,6 +1,7 @@
 package io.github.romoo11.memoieum;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -44,7 +45,7 @@ public class MainActivity extends Activity implements Board.Host {
             });
         }
         add = getIntent().getBooleanExtra(ADD, false);
-        board.loadUrl(Board.HOME);
+        if (Board.tooOld()) askUpdate(); else board.loadUrl(Board.HOME);
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); add = i.getBooleanExtra(ADD, false); }
     @Override protected void onResume() {
@@ -56,6 +57,13 @@ public class MainActivity extends Activity implements Board.Host {
     @Override protected void onDestroy() { board.destroy(); super.onDestroy(); }
     @Override public void onBackPressed() { board.evaluateJavascript("window.memoBack?.()", r -> { if (!"true".equals(r)) moveTaskToBack(true); }); }
 
+    /** 오래된 휴대폰은 화면을 그리는 기본 부품부터 새로 받아야 합니다. */
+    private void askUpdate() {
+        new AlertDialog.Builder(this).setCancelable(false).setTitle("업데이트가 필요합니다")
+            .setMessage("메모판을 열려면 Play 스토어에서 'Android System WebView'와 'Chrome'을 업데이트한 뒤 다시 열어 주세요.")
+            .setPositiveButton("Play 스토어 열기", (d, w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.webview"))); } catch (Exception ignored) {} finish(); })
+            .setNegativeButton("닫기", (d, w) -> finish()).show();
+    }
     private void js(String code) { board.evaluateJavascript(code, null); }
     private void focusAdd() {
         if (!add) return; add = false; board.requestFocus(); js("memoAdd()");
