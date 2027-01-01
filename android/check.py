@@ -19,7 +19,15 @@ def label(n): return (n.get('text') or '') + '|' + (n.get('content-desc') or '')
 def find(t, wait=25, pick=None):
     end = time.time() + wait
     while True:
-        m = [n for n in nodes() if re.search(t, label(n)) and (not pick or pick(n))]
+        all_ = nodes()
+        slow = [label(n) for n in all_ if "isn't responding" in label(n)]
+        if slow:                                                            # 느린 가상 기기의 다른 앱 안내창만 닫음. 메모판이면 실패
+            if '메모판' in slow[0]: shot('fail'); raise SystemExit('실패: 메모판이 응답하지 않음')
+            print('가상 기기 안내창 닫기:', slow[0], flush=True)
+            for n in all_:
+                if label(n).startswith('Wait|'): sh('input tap %d %d' % mid(n))
+            time.sleep(3); end += 10; continue
+        m = [n for n in all_ if re.search(t, label(n)) and (not pick or pick(n))]
         if m: return m[0]
         if time.time() > end: return None
         time.sleep(1)
@@ -70,8 +78,10 @@ tap(r'(?i)^add( automatically| to home screen)?\|', wait=20); time.sleep(3)
 home()
 ok('위젯이 홈 화면에 보임', find(r'할 일 \d+개', wait=30) is not None); ok('위젯에 방금 적은 할 일', find(r'^milk') is not None); shot('widget')
 n0 = int(re.search(r'할 일 (\d+)개', label(find(r'할 일 \d+개')))[1])
-tap(r'^milk'); time.sleep(1); shot('tapped'); tap(r'^milk'); time.sleep(20)
-ok('다시 누르면 취소', find(r'^milk', wait=3) is not None)
+at = 'input tap %d %d' % mid(find(r'^milk'))
+sh(at); time.sleep(1.5); pic = adb('exec-out', 'screencap -p', raw=True); sh(at); time.sleep(25)      # 사람처럼 바로 다시 누름
+open('tapped.png', 'wb').write(pic)
+ok('다시 누르면 취소', find(r'^milk', wait=3) is not None and find(r'할 일 %d개' % n0, wait=3) is not None); shot('undone')
 tap(r'^milk')
 end = time.time() + 75
 while find(r'^milk', wait=0) is not None and time.time() < end: time.sleep(2)
