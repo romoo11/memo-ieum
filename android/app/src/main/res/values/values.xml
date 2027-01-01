@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">메모판</string>
+    <string name="about">할 일 목록을 바탕화면 위에 투명하게 보여 줍니다</string>
+    <string name="empty">할 일이 없습니다</string>
+    <string name="add">할 일 추가</string>
+    <color name="brick">#B9593F</color>
+    <!-- 뒤에 휴대폰 바탕화면이 그대로 비치는 화면 -->
+    <style name="Clear" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

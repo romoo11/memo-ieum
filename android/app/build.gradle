@@ -1,0 +1,15 @@
+plugins { id 'com.android.application' version '8.13.0' }
+// 화면은 저장소 맨 위의 index.html 하나를 그대로 씁니다.
+def web = tasks.register('copyWeb', Sync) { from(rootProject.file('../index.html')); into(layout.buildDirectory.dir('web')) }
+def art = tasks.register('copyIcon', Sync) { from(rootProject.file('../icon-512.png')) { rename { 'icon_art.png' } }; into(layout.buildDirectory.dir('art/drawable-nodpi')) }
+android {
+    namespace 'io.github.romoo11.memoieum'
+    compileSdk 35
+    defaultConfig { applicationId 'io.github.romoo11.memoieum'; minSdk 26; targetSdk 35
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int); versionName "1.0.${versionCode}" }
+    sourceSets.main { assets.srcDir(layout.buildDirectory.dir('web')); res.srcDir(layout.buildDirectory.dir('art')) }
+    signingConfigs { release { storeFile file(System.getenv('MEMO_KEY') ?: 'none.jks'); storePassword 'memo-ieum'; keyAlias 'memo'; keyPassword 'memo-ieum' } }
+    buildTypes { release { signingConfig signingConfigs.release; minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+tasks.named('preBuild') { dependsOn(web, art) }

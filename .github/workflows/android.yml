@@ -1,0 +1,80 @@
+# 안드로이드 설치 파일을 만들고, 가상 안드로이드에서 앱과 위젯을 눌러 본 뒤, main에서만 내려받기로 올립니다.
+name: android
+on:
+  push:
+    branches: [main, android-build]
+    paths: ['android/**', 'index.html', '.github/workflows/android.yml']
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: write }   # 아래의 서명 열쇠(비공개 초안) 읽기용
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v5
+        with: { gradle-version: '8.13' }
+      - name: 서명 열쇠 준비
+        # 같은 열쇠로 서명해야 지우지 않고 새 판으로 바꿀 수 있습니다. 열쇠는 저장소 주인만 보는 초안 릴리스에 한 번만 만들어 둡니다.
+        run: |
+          set -euo pipefail
+          key=$RUNNER_TEMP/memo.jks; echo "MEMO_KEY=$key" >> "$GITHUB_ENV"
+          new() { keytool -genkeypair -keystore "$key" -storetype PKCS12 -storepass memo-ieum -alias memo -keyalg RSA -keysize 3072 -validity 20000 -dname 'CN=memo-ieum' 2>/dev/null; }
+          if [ "$GITHUB_REF" != refs/heads/main ]; then new; exit 0; fi
+          all=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.name=="android-signing-key") | [.draft, (.assets[0].id // "none")] | @tsv')
+          if [ -n "$all" ]; then
+            read -r draft id <<< "$all"; [ "$draft" = true ] || { echo '서명 열쇠가 공개되어 있습니다. 중단합니다.'; exit 1; }
+            gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$id" > "$key"
+          else
+            new; gh release create android-signing-key "$key" --draft --title android-signing-key --notes '안드로이드 앱 서명 열쇠입니다. 공개(Publish)하거나 지우지 마세요.'
+          fi
+      - run: gradle --no-daemon :app:assembleRelease :app:lintVitalRelease
+        working-directory: android
+      - run: |
+          mkdir out; cp android/app/build/outputs/apk/release/app-release.apk out/MemoPan-Android.apk; ls -l out
+          $(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner verify --print-certs out/MemoPan-Android.apk
+      - uses: actions/upload-artifact@v5
+        with: { name: apk, path: out, retention-days: 3 }
+  check:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { api: [29, 34] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: apk, path: out }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          which convert || (sudo apt-get update -q && sudo apt-get install -qy imagemagick)
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 android/check.py out/MemoPan-Android.apk
+  release:
+    needs: [build, check]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { name: apk, path: out }
+      - run: |
+          gh release upload desktop out/MemoPan-Android.apk --clobber
+          gh release edit desktop --title '메모판 내려받기' --notes '안드로이드는 MemoPan-Android.apk, 윈도우는 MemoPan-Windows.exe, 맥은 MemoPan-Mac.dmg 를 받으세요.'

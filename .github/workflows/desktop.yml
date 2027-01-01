@@ -46,6 +46,7 @@ jobs:
         if: always()
         with:
           name: ${{ runner.os }}
+          retention-days: 3
           path: |
             electron/dist/MemoPan-*.exe
             electron/dist/MemoPan-*.dmg

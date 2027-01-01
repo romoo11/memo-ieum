@@ -21,8 +21,8 @@
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
 body{color-scheme:dark;background:#5d2a20;color:var(--ui);font:16px/1.5 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden;word-break:keep-all}
-body.native,html:has(body.native){background:transparent}
-body.native #wall{display:none}
+body:is(.native,.android),html:has(body:is(.native,.android)){background:transparent}
+body:is(.native,.android) #wall{display:none}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0}
 button:disabled{cursor:default}
@@ -276,6 +276,7 @@ body.native header button{-webkit-app-region:no-drag}
     <label class="f1">배경 블러 <output data-out="blur"></output><input type="range" id="s-blur" data-set="blur" min="0" max="40"></label>
     <div class="f1"><span>유리 색</span><div class="seg" data-seg="tone" data-opt="dark:어둡게,light:밝게"></div></div>
     <div class="f1" id="wallF"><span>뒤 배경</span><div class="seg" data-seg="wall" data-opt="brick:벽돌,dusk:노을,plain:단색"></div></div>
+    <div id="wgF" hidden><p class="help">홈 화면에 투명한 목록을 늘 띄워 둘 수 있습니다.</p><div class="bts"><button class="bt p" id="bWidget">홈 화면에 위젯 추가</button></div></div>
     <h3>애니메이션과 소리</h3>
     <label class="f1">벽돌 파쇄 효과<input class="sw" type="checkbox" id="s-fx" data-set="fx"></label>
     <div class="f1"><span>효과 속도</span><div class="seg" data-seg="speed" data-opt="normal:보통,fast:빠르게"></div></div>
@@ -352,18 +353,26 @@ const timeLabel = t => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric'
    데스크톱 셸은 preload에서 window.memoHost = { setPinned, setIgnoreMouse, resize, close, onUnlock } 를 제공합니다.
    없으면 웹 모드로 동작하므로, 나머지 코드는 어디서 실행되는지 몰라도 됩니다. */
 const Platform = (() => {
-  const h = window.memoHost || null;
+  const h = window.memoHost || null, A = window.memoAndroid || null;      // memoAndroid: 안드로이드 앱이 제공 (android/ 폴더)
   let through = false, ignoring = false;
   const ignore = v => { if (v !== ignoring) h.setIgnoreMouse(ignoring = v); };
   if (h) addEventListener('mousemove', e => { if (through) ignore(!e.target.closest?.('#bLock')); });
   return {
-    native: !!h,
+    native: !!h, android: !!A,
+    mirror: () => A?.mirror(JSON.stringify({ todos: S.todos.map(t => ({ id: t.id, text: t.text, tag: t.repeat === 'none' ? '' : REP[t.repeat] })), locked: !!U.locked, clear: C.clear, light: C.tone === 'light', color: C.color, size: C.fontSize })),  // 홈 화면 위젯에 보일 내용
+    pending: () => { try { return A ? JSON.parse(A.pending()) : []; } catch { return []; } },  // 위젯에서 완료를 누른 항목
+    settled: ids => A?.settled(JSON.stringify(ids)),
+    idle: () => A?.idle(),
+    addWidget: () => A.addWidget(),
+    copy: text => A ? A.copy(text) : navigator.clipboard.writeText(text),
+    site: () => A ? 'https://romoo11.github.io/memo-ieum/' : location.href.split('#')[0],
     setPinned: v => h?.setPinned(v),                                   // alwaysOnTop
     setClickThrough: v => { if (h) { through = v; ignore(v); } },       // setIgnoreMouseEvents
     resize: (w, ht) => h?.resize(w, ht),
     close: () => h?.close(),
     onUnlock: fn => h?.onUnlock(fn),
     async saveFile(name, text) {
+      if (A) return new Promise((ok, no) => { window.memoSaved = v => v === 'ok' ? ok() : no(new Error(v)); A.saveFile(name, text); });
       if (window.claude?.use) {
         const d = await window.claude.use('downloads');
         if (!d) throw new Error('unavailable');
@@ -425,8 +434,8 @@ let S = cleanData(rawData || seed());
 let C = cleanSettings(read(CONF));
 let U = { pinned: false, locked: false, fold: false, box: null, draft: '', ...(read(UI) || {}) };
 let warned = false;
-const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { if (!warned) { warned = true; toast('저장 공간을 쓸 수 없어 이 내용은 새로고침하면 사라집니다. JSON으로 백업해 주세요.'); } } };
-const save = () => { write(DATA, S); Sync.soon(); }, saveConf = () => write(CONF, C), saveUI = () => write(UI, U);
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); if (k === DATA) Platform.mirror(); } catch { if (!warned) { warned = true; toast('저장 공간을 쓸 수 없어 이 내용은 새로고침하면 사라집니다. JSON으로 백업해 주세요.'); } } };
+const save = () => { write(DATA, S); Sync.soon(); }, saveConf = () => { write(CONF, C); Platform.mirror(); }, saveUI = () => write(UI, U);
 
 const mergeData = (a, b) => {                                     // 양쪽 기록을 합치고, 한쪽에서 완료된 일은 완료로 봅니다
   const byId = (x, y) => { const s = new Set(x.map(i => i.id)); return [...x, ...y.filter(i => !s.has(i.id))]; };
@@ -542,11 +551,12 @@ const Sync = (() => {
     async drop() { const k = await derive(load().code); await rpc('memo_delete', { p_id: k.id }); api.leave(); },
     start() {
       if (window.claude?.use || !crypto?.subtle || !window.CompressionStream) { $('syncBox').hidden = true; api.cycle = api.soon = () => {}; return; }  // claude.ai 미리보기는 외부 서버 연결이 막혀 있음
-      show(load() ? 'run' : 'off'); cycle();
+      show(load() ? 'run' : 'off'); const first = cycle();
       setInterval(() => { if (!document.hidden) cycle(); }, 20000); addEventListener('online', cycle);
       const c = location.hash.match(/^#c=(.+)$/i) && norm(location.hash);
       if (/^#c=/i.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
       if (c && !load()) { openPanel('settings'); $('joinF').hidden = false; $('joinCode').value = c; $('syncBox').scrollIntoView(); $('syncMsg').textContent = '링크의 연결 코드가 입력되어 있습니다. 연결을 누르면 이 기기의 목록과 합쳐집니다.'; }
+      return first;
     }
   };
   return api;
@@ -731,6 +741,13 @@ async function complete(id, li, at) {
   if (undone) return;
   breaking.delete(id); li.remove(); renderMeta(); renderDone(id);
 }
+function settle() {                                                 // 안드로이드 위젯에서 누른 완료를 반영 (화면 효과 없음)
+  const ids = Platform.pending(); if (!ids.length || U.locked) return;
+  const cur = read(DATA); if (cur) S = cleanData(cur);
+  let ch = false;
+  for (const id of ids) { const got = drop(S.todos, id); if (!got) continue; const t = got[0], { sample, ...rec } = t; rec.completedAt = Date.now(); S.done.unshift(rec); if (t.rid) S.waiting.push({ ...t, id: uid(), due: nextDue(t.repeat) }); ch = true; }
+  Platform.settled(ids); if (ch) { save(); render(); } else Platform.mirror();
+}
 function uncomplete(id) {
   if (U.locked) return;
   const got = drop(S.done, id); if (!got) return;
@@ -914,7 +931,7 @@ function set(k, v) {
 /* 뒤 배경: 유리의 투명도를 볼 수 있도록 Canvas로 그린 장면 (데스크톱 위젯에서는 그리지 않음) */
 let wallKey = '';
 function drawWall() {
-  if (Platform.native) return;
+  if (Platform.native || Platform.android) return;
   const W = innerWidth, H = innerHeight, d = Math.min(devicePixelRatio || 1, 2), key = [C.wall, W, H, d].join(); if (key === wallKey) return; wallKey = key;
   const c = $('wall'), x = c.getContext('2d'); c.width = W * d; c.height = H * d; x.scale(d, d);
   let s = 7; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
@@ -948,7 +965,7 @@ function applyMode() {
   $('bPin').setAttribute('aria-pressed', U.pinned); $('bLock').setAttribute('aria-pressed', U.locked);
   $('bLock').querySelector('use').setAttribute('href', U.locked ? '#lock' : '#open');
   $('add').hidden = U.locked; $('lockNote').hidden = !U.locked; $('bImp').disabled = U.locked; if (U.locked) $('restore').hidden = true;
-  Platform.setPinned(U.pinned); Platform.setClickThrough(U.locked && C.clickThrough);
+  Platform.setPinned(U.pinned); Platform.setClickThrough(U.locked && C.clickThrough); Platform.mirror();
 }
 function setLock(v) { if (busy) return; U.locked = v; saveUI(); if (v && Platform.native && C.clickThrough) closePanels(); applyMode(); render(); renderHistory(); }
 function setPin(v) { U.pinned = v; saveUI(); applyMode(); toast(v ? (Platform.native ? '항상 위에 고정했습니다' : '메모판 위치를 고정했습니다') : '고정을 풀었습니다. 위쪽을 끌어 옮길 수 있습니다', null, 1800); }
@@ -1030,20 +1047,20 @@ $('bWipe').onclick = () => {
   const h = S.history, d = S.done.filter(x => !breaking.has(x.id)); S.history = []; S.done = S.done.filter(x => breaking.has(x.id)); save(); render(); renderHistory();
   toast('모든 완료 기록을 삭제했습니다', () => { S.history.push(...h); S.done.push(...d); save(); render(); renderHistory(); });
 };
-$('bExp').onclick = async () => { try { await Platform.saveFile(`glass-memo-${today()}.json`, backup()); toast('백업 파일을 내보냈습니다'); } catch { toast('파일을 저장하지 못했습니다. JSON 복사를 이용해 주세요.'); } };
-$('bCopy').onclick = async () => { try { await navigator.clipboard.writeText(backup()); toast('백업 JSON을 복사했습니다'); } catch { $('restore').hidden = false; $('paste').value = backup(); $('paste').select(); toast('자동 복사가 막혀 있습니다. 선택된 내용을 직접 복사해 주세요.'); } };
+$('bExp').onclick = async () => { try { await Platform.saveFile(`glass-memo-${today()}.json`, backup()); toast('백업 파일을 내보냈습니다'); } catch (e) { if (e?.message === 'cancel') return; toast('파일을 저장하지 못했습니다. JSON 복사를 이용해 주세요.'); } };
+$('bCopy').onclick = async () => { try { await Platform.copy(backup()); toast('백업 JSON을 복사했습니다'); } catch { $('restore').hidden = false; $('paste').value = backup(); $('paste').select(); toast('자동 복사가 막혀 있습니다. 선택된 내용을 직접 복사해 주세요.'); } };
 $('bImp').onclick = () => { $('restore').hidden = !$('restore').hidden; if (!$('restore').hidden) $('restore').scrollIntoView({ block: 'nearest' }); };
 $('bFile').onclick = () => $('file').click();
 $('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) preview(await f.text()); };
 $('paste').oninput = e => preview(e.target.value); $('bMerge').onclick = () => restore(false); $('bOver').onclick = () => restore(true);
 
-const copy = async (text, msg) => { try { await navigator.clipboard.writeText(text); toast(msg); } catch { $('myCode').select(); toast('자동 복사가 막혀 있습니다. 코드를 직접 복사해 주세요.'); } };
+const copy = async (text, msg) => { try { await Platform.copy(text); toast(msg); } catch { $('myCode').select(); toast('자동 복사가 막혀 있습니다. 코드를 직접 복사해 주세요.'); } };
 const syncTry = async (btn, fn, ok) => { btn.disabled = true; try { await fn(); toast(ok); } catch (e) { toast({ missing: '이 코드의 목록이 없습니다. 코드를 다시 확인해 주세요.', busy: '지금은 새로 만들 수 없습니다. 한 시간쯤 뒤에 다시 시도해 주세요.', big: '기록이 너무 많아 동기화할 수 없습니다.', store: '이 브라우저에 저장할 수 없어 연결하지 못했습니다.' }[e.message] || '서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'); } btn.disabled = false; };
 $('bNewSync').onclick = e => syncTry(e.target, Sync.create, '동기화를 시작했습니다');
 $('bJoin').onclick = () => { $('joinF').hidden = !$('joinF').hidden; $('joinCode').focus(); };
 $('joinF').onsubmit = e => { e.preventDefault(); const c = Sync.norm($('joinCode').value); if (!c) return toast('연결 코드는 영문과 숫자 25자리입니다'); syncTry(e.submitter || $('bNewSync'), () => Sync.join(c), '목록을 연결했습니다'); };
 $('bCopyCode').onclick = () => copy(Sync.code(), '연결 코드를 복사했습니다');
-$('bCopyLink').onclick = () => copy(location.href.split('#')[0] + '#c=' + Sync.code(), '연결 링크를 복사했습니다. 내 다른 기기에서만 여세요.');
+$('bCopyLink').onclick = () => copy(Platform.site() + '#c=' + Sync.code(), '연결 링크를 복사했습니다. 내 다른 기기에서만 여세요.');
 $('bCopyLink').hidden = !/^https?:$/.test(location.protocol);
 $('bLeave').onclick = () => { const c = Sync.code(); Sync.leave(); toast('연결을 끊었습니다. 목록은 이 기기에 남아 있습니다.', () => syncTry($('bNewSync'), () => Sync.join(c), '다시 연결했습니다'), 8000); };
 let armDrop = 0;
@@ -1069,14 +1086,20 @@ addEventListener('storage', e => {                                  // 다른 �
   if (e.key === DATA && e.newValue) { S = cleanData(read(DATA) || {}); render(); renderHistory(); }
   if (e.key === CONF && e.newValue) { C = cleanSettings(read(CONF)); apply(); applyMode(); }
 });
-addEventListener('visibilitychange', () => { if (!document.hidden) { rollover(); Sync.cycle(); } });
+addEventListener('visibilitychange', () => { if (!document.hidden) { settle(); rollover(); Sync.cycle(); } });
 setInterval(rollover, 20000);
 
 if (Platform.native) { document.body.classList.add('native'); $('bClose').hidden = false; $('bClose').onclick = Platform.close; $('wallF').hidden = true; $('ctF').hidden = false; $('bPlace').hidden = true; $('bPin').title = '항상 위 고정 (P)'; Platform.onUnlock(() => setLock(!U.locked)); }
+if (Platform.android) {
+  document.body.classList.add('android'); $('wallF').hidden = $('s-blur').parentNode.hidden = true; $('wgF').hidden = false;
+  $('bWidget').onclick = () => { if (!Platform.addWidget()) toast('이 휴대폰에서는 홈 화면 빈 곳을 길게 눌러 위젯에서 메모판을 골라 주세요.', null, 7000); };
+  window.memoBack = () => closePanels(); window.memoResume = () => { settle(); rollover(); Sync.cycle(); };
+  window.memoAdd = () => { closePanels(); if (!U.locked) $('newText').focus(); };
+}
 $('hapN').textContent = navigator.vibrate ? '진동을 지원하는 기기에서만 울립니다' : '이 브라우저는 진동을 지원하지 않습니다';
 if (!rawData) save();
-apply(); placeBoard(); applyMode(); rollover(); Sync.start();
-if (location.protocol === 'https:' && !window.claude?.use) navigator.serviceWorker?.register('sw.js').catch(() => {});   // 인터넷이 끊겨도 열리도록
+apply(); placeBoard(); applyMode(); settle(); rollover(); Promise.resolve(Sync.start()).finally(Platform.idle);
+if (location.protocol === 'https:' && !Platform.android && !window.claude?.use) navigator.serviceWorker?.register('sw.js').catch(() => {});   // 인터넷이 끊겨도 열리도록
 }
 </script>
 </body>
