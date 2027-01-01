@@ -56,9 +56,14 @@ ok('추가한 뒤 입력칸이 비워짐', not any('EditText' in n.get('class') 
 sh('input keyevent BACK') if 'mInputShown=true' in sh('dumpsys input_method') else None
 tap(r'^설정\||\|설정$')
 w = list(map(int, re.findall(r'\d+', sh('wm size'))))
-for _ in range(6):
-    if find('홈 화면에 위젯 추가', wait=1): break
-    sh(f'input swipe {w[0]//2} {w[1]*88//100} {w[0]//2} {w[1]*62//100} 300'); time.sleep(1)
+def scroll_to(t):                                                          # 설정 창을 올려 버튼이 화면 안에 들어오게 함
+    for _ in range(25):
+        for n in nodes():
+            x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
+            if 'Button' in n.get('class') and re.search(t, label(n)) and y2 - y1 > 60 and w[1] * .48 < y1 and y2 < w[1] * .93: return
+        sh(f'input swipe {w[0]//2} {w[1]*88//100} {w[0]//2} {w[1]*76//100} 400'); time.sleep(.8)
+    ok('설정에서 찾기: ' + t, False)
+scroll_to('홈 화면에 위젯 추가')
 tap('홈 화면에 위젯 추가', pick=lambda n: 'Button' in n.get('class'))
 shot('pin')
 tap(r'(?i)^add( automatically| to home screen)?\|', wait=20); time.sleep(3)
@@ -77,9 +82,7 @@ ok('적은 할 일이 위젯에 바로 보임', find(r'^bread', wait=10) is not 
 sh(f'am force-stop {PK}'); open_app()
 ok('껐다 켜도 남음', find(r'^bread', wait=40, pick=row) is not None)
 tap(r'^설정\||\|설정$')
-for _ in range(14):
-    if find('연결 코드 입력', wait=0): break
-    sh(f'input swipe {w[0]//2} {w[1]*88//100} {w[0]//2} {w[1]*62//100} 300'); time.sleep(.6)
+scroll_to('연결 코드 입력')
 tap('연결 코드 입력'); time.sleep(1)
 if 'mInputShown=true' not in sh('dumpsys input_method'): box(low=True)
 sh('input text ' + ''.join(random.choice('23456789ABCDEFGH') for _ in range(25))); sh('input keyevent ENTER')   # 없는 코드라 서버에는 아무것도 저장되지 않음
