@@ -283,6 +283,7 @@ body.native header button{-webkit-app-region:no-drag}
     <h3>애니메이션과 소리</h3>
     <label class="f1">부서지는 효과<input class="sw" type="checkbox" id="s-fx" data-set="fx"></label>
     <div class="f1"><span>효과 모양</span><div class="seg" data-seg="style" data-opt="brick:벽돌,hammer:망치"></div></div>
+    <p class="help" id="hamN">망치는 오늘 완료한 개수만큼 세집니다. 1~3개째 파란 망치, 4~6개째 노란빛, 7개째부터 붉은빛이며 단계마다 커집니다.</p>
     <div class="f1"><span>효과 속도</span><div class="seg" data-seg="speed" data-opt="normal:보통,fast:빠르게"></div></div>
     <label class="f1">파쇄 소리<input class="sw" type="checkbox" id="s-sound" data-set="sound"></label>
     <label class="f1"><span>진동<small id="hapN"></small></span><input class="sw" type="checkbox" id="s-hap" data-set="haptic"></label>
@@ -570,7 +571,7 @@ const Sync = (() => {
 const Sound = (() => {
   let ac, noise;
   return {
-    crush(glass) {
+    crush(glass, lv = 1) {
       try {
         ac ??= new (window.AudioContext || window.webkitAudioContext)();
         ac.resume?.();
@@ -583,9 +584,10 @@ const Sound = (() => {
           s.connect(b).connect(v).connect(out); s.start(t, Math.random() * .25, len + .02);
         };
         const o = ac.createOscillator(), og = ac.createGain();       // 묵직한 타격
-        o.frequency.setValueAtTime(170, t0); o.frequency.exponentialRampToValueAtTime(48, t0 + .13);
-        og.gain.setValueAtTime(.65, t0); og.gain.exponentialRampToValueAtTime(.001, t0 + .17);
-        o.connect(og).connect(out); o.start(t0); o.stop(t0 + .2);
+        const len = glass ? .1 + lv * .08 : .17;                       // 단계가 높을수록 길고 묵직하게
+        o.frequency.setValueAtTime(glass ? 185 - lv * 20 : 170, t0); o.frequency.exponentialRampToValueAtTime(48, t0 + len * .76);
+        og.gain.setValueAtTime(glass ? .5 + lv * .12 : .65, t0); og.gain.exponentialRampToValueAtTime(.001, t0 + len);
+        o.connect(og).connect(out); o.start(t0); o.stop(t0 + len + .03);
         if (glass) {                                                 // 쨍 깨지고 유리 조각이 떨어지는 소리
           grain(t0, 5200, .7, .9, .16); grain(t0 + .03, 3000, 1, .5, .2);
           for (let i = 0; i < 16; i++) {
@@ -646,7 +648,7 @@ const Shatter = (() => {
     }
     return pts;
   };
-  const makeGlass = (li, at) => {                                        // 맞은 자리에서 거미줄처럼 금이 간 유리 조각
+  const makeGlass = (li, at, lv) => {                                        // 맞은 자리에서 거미줄처럼 금이 간 유리 조각
     const r = li.getBoundingClientRect(), tex = snapshot(li, r, true), ps = [];
     const ox = clamp(at.x - r.x, 4, r.width - 4), oy = clamp(at.y - r.y, 4, r.height - 4);
     const far = Math.hypot(Math.max(ox, r.width - ox), Math.max(oy, r.height - oy)) + 20, rings = [0];
@@ -665,19 +667,24 @@ const Shatter = (() => {
       }
       prev = ps.edge = outer;
     }
-    const dust = Array.from({ length: 54 }, () => { const a = Math.random() * 6.283, v = 60 + Math.random() * 380; return { x: r.x + ox, y: r.y + oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, s: 1 + Math.random() * 2.4, wait: HIT, age: 0, life: .35 + Math.random() * .6, c: Math.random() < .5 ? '#f2feff' : '#a9dbe6' }; });
-    return { r, tex, ps, dust, glass: true, t: 0, hx: r.x + ox, hy: r.y + oy };
+    const dust = Array.from({ length: 54 }, () => { const a = Math.random() * 6.283, v = 60 + Math.random() * 380; return { x: r.x + ox, y: r.y + oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, s: 1 + Math.random() * 2.4, wait: HIT, age: 0, life: .35 + Math.random() * .6, c: Math.random() < .4 ? '#f2feff' : POWER[lv].dust }; });
+    return { r, tex, ps, dust, lv, glass: true, t: 0, hx: r.x + ox, hy: r.y + oy };
   };
+  const POWER = [null, { z: 1, dust: '#a9dbe6' }, { z: 1.28, glow: '255,206,51', dust: '#ffdf70' }, { z: 1.6, glow: '255,58,40', dust: '#ff8a70' }];   // 단계별 망치 크기와 빛
   const hammer = b => {
-    const t = b.t, L = 118, side = b.hx + L + 14 > innerWidth ? -1 : 1, out = clamp((t - HIT - .16) / .2, 0, 1); if (out >= 1) return;
+    const P = POWER[b.lv], t = b.t, L = 118, side = b.hx + (L + 14) * P.z > innerWidth ? -1 : 1, out = clamp((t - HIT - .16) / .2, 0, 1); if (out >= 1) return;
     const a = t < .1 ? 1 + .35 * Math.sin(t / .1 * Math.PI / 2) : t < HIT ? 1.35 * (1 - ((t - .1) / (HIT - .1)) ** 2.4) : .3 * Math.sin(Math.min(1, (t - HIT) / .3) * Math.PI / 2);
     g.save(); g.globalAlpha = Math.min(1, t / .07) * (1 - out);
-    g.setTransform(dpr * side, 0, 0, dpr, b.hx * dpr, b.hy * dpr); g.translate(L, -25); g.rotate(a);
-    g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 12 * dpr; g.shadowOffsetY = 5 * dpr;
+    const light = (x, y, rad, a) => { const q = g.createRadialGradient(x, y, 0, x, y, rad); q.addColorStop(0, `rgba(${P.glow},${a})`); q.addColorStop(.45, `rgba(${P.glow},${a * .45})`); q.addColorStop(1, `rgba(${P.glow},0)`); g.fillStyle = q; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
+    g.setTransform(dpr * side * P.z, 0, 0, dpr * P.z, b.hx * dpr, b.hy * dpr);
+    if (P.glow && t > HIT) { const k = 1 - clamp((t - HIT) / .3, 0, 1); light(0, 0, 50 + 50 * (1 - k), .9 * k); }   // 맞는 순간 번쩍임
+    g.translate(L, -25); g.rotate(a);
+    if (P.glow) { light(-L, -3, 62, .75); g.shadowColor = `rgb(${P.glow})`; g.shadowBlur = 22 * dpr; }
+    else { g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 12 * dpr; g.shadowOffsetY = 5 * dpr; }
     const wood = g.createLinearGradient(0, -6, 0, 6); wood.addColorStop(0, '#d9a066'); wood.addColorStop(1, '#8a5527');
     g.fillStyle = wood; g.beginPath(); g.roundRect(-L, -5, L + 12, 10, 5); g.fill();
     g.fillStyle = '#2f3a40'; g.beginPath(); g.roundRect(-34, -6.5, 46, 13, 6); g.fill();
-    const steel = g.createLinearGradient(-L - 14, 0, -L + 14, 0); steel.addColorStop(0, '#7d8a92'); steel.addColorStop(.35, '#eef4f7'); steel.addColorStop(1, '#56626a');
+    const steel = g.createLinearGradient(-L - 14, 0, -L + 14, 0); steel.addColorStop(0, '#1f5fc4'); steel.addColorStop(.35, '#9fd0ff'); steel.addColorStop(1, '#123c8c');
     g.fillStyle = steel; g.beginPath(); g.roundRect(-L - 12, -23, 24, 40, 3); g.fill(); g.shadowColor = 'transparent';
     g.beginPath(); g.roundRect(-L - 15, 15, 30, 10, 3); g.fill(); g.beginPath(); g.roundRect(-L - 14, -25, 28, 7, 3); g.fill();
     g.restore();
@@ -724,7 +731,7 @@ const Shatter = (() => {
       const k = dt * b.speed;
       b.ps = b.ps.filter(p => step(p, k)); b.dust = b.dust.filter(p => step(p, k));
       if (b.glass) b.t += k;
-      const jolt = b.glass && b.t > HIT && b.t < HIT + .16 ? Math.sin((b.t - HIT) * 110) * 2.2 * (1 - (b.t - HIT) / .16) : 0;
+      const jolt = b.glass && b.t > HIT && b.t < HIT + .16 ? Math.sin((b.t - HIT) * 110) * (1 + b.lv * 1.2) * (1 - (b.t - HIT) / .16) : 0;
       if (b.glass && b.t < HIT) { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.drawImage(b.tex, b.r.x, b.r.y, b.r.width, b.r.height); hammer(b); continue; }   // 치기 전에는 금 없는 온전한 유리
       for (const p of b.ps) {
         const f = 1 - p.age / p.life, c = Math.cos(p.a), s = Math.sin(p.a);
@@ -749,9 +756,9 @@ const Shatter = (() => {
   };
   return {
     HIT,
-    run(id, li, at, speed, style) {
+    run(id, li, at, speed, style, lv) {
       return new Promise(res => {
-        const b = (style === 'hammer' ? makeGlass : make)(li, at); b.speed = speed; b.end = res; bursts.set(id, b);
+        const b = style === 'hammer' ? makeGlass(li, at, lv) : make(li, at); b.speed = speed; b.end = res; bursts.set(id, b);
         setTimeout(() => { bursts.delete(id); res(); }, 4000);           // 탭이 숨겨져 프레임이 멈춰도 반드시 끝나도록
         if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
       });
@@ -796,8 +803,9 @@ async function complete(id, li, at) {
   let w = null; if (t.rid) S.waiting.push(w = { ...t, id: uid(), due: nextDue(t.repeat) });
   save();
   let undone = false;
+  const n = [...S.done, ...S.history].filter(d => dayKey(d.completedAt) === today()).length, lv = n > 6 ? 3 : n > 3 ? 2 : 1;   // 오늘 몇 개째 완료인지에 따른 망치 단계
   const ham = C.fx && C.style === 'hammer', sp = C.speed === 'fast' ? 1.9 : 1;
-  const boom = () => { if (undone) return; if (C.sound) Sound.crush(ham); if (C.haptic) buzz(); };
+  const boom = () => { if (undone) return; if (C.sound) Sound.crush(ham, lv); if (C.haptic) buzz(); };
   if (ham) setTimeout(boom, Shatter.HIT * 1000 / sp); else boom();
   toast(`완료: ${short(t.text)}`, () => {
     undone = true;
@@ -808,7 +816,7 @@ async function complete(id, li, at) {
   });
   breaking.add(id);
   if (document.activeElement?.closest?.('.row') === li) next?.querySelector('.ck')?.focus();
-  const h = li.offsetHeight, fx = C.fx ? Shatter.run(id, li, at, sp, C.style) : null;
+  const h = li.offsetHeight, fx = C.fx ? Shatter.run(id, li, at, sp, C.style, lv) : null;
   li.classList.add('ghost'); li.inert = true; renderMeta();
   li.animate([{ height: h + 'px', marginBottom: '8px', borderWidth: '1px' }, { height: 0, marginBottom: 0, borderWidth: 0 }], { duration: 260 / sp, delay: fx ? (ham ? 780 : 420) / sp : 0, easing: 'ease-in-out', fill: 'both' });
   await (fx || new Promise(r => setTimeout(r, 260)));
