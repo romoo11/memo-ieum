@@ -71,7 +71,7 @@ option,optgroup{background:var(--panel);color:#fff3e6}
 #lockNote{background:var(--soft);min-height:54px;color:inherit}
 .note button{color:var(--mint);font-weight:600;min-height:32px;white-space:nowrap}
 
-#main{flex:1;overflow-y:auto;padding:0 16px 68px;scrollbar-width:thin;overscroll-behavior:contain}
+#main{flex:0 1 auto;min-height:0;overflow-y:auto;padding:0 16px 6px;scrollbar-width:thin;overscroll-behavior:contain}
 #list{position:relative}
 .row{position:relative;display:flex;align-items:flex-start;gap:2px;margin-bottom:8px;border-radius:12px;background:var(--soft);border:1px solid var(--line)}
 .row.drag{z-index:5;background:rgb(var(--tone)/.92);box-shadow:0 12px 28px rgb(0 0 0/.4)}
@@ -107,7 +107,7 @@ details[open]>summary .cv,[aria-expanded=true] .cv{rotate:90deg}
 .lk:hover:not(:disabled){background:var(--soft)}
 .lk:disabled{opacity:.45}
 
-#done{flex:none;display:flex;flex-direction:column;max-height:42%;border-top:1px solid var(--line);padding:4px 16px 10px;border-radius:0 0 20px 20px;background:rgb(var(--tone)/calc(.25*(1 - var(--clear))))}
+#done{flex:1 1 0;display:flex;flex-direction:column;min-height:min(42%,var(--dh,54px));border-top:1px solid var(--line);padding:4px 16px 10px;border-radius:0 0 20px 20px;background:rgb(var(--tone)/calc(.25*(1 - var(--clear))))}
 #doneHead{display:flex;align-items:center;justify-content:space-between}
 #doneHead button.f{flex:1}
 #doneCount{min-width:26px;padding:0 8px;border-radius:9px;background:var(--mint);color:var(--mint-ink);font-size:14px;text-align:center}
@@ -281,7 +281,8 @@ body.native header button{-webkit-app-region:no-drag}
     <div class="f1" id="wallF"><span>뒤 배경</span><div class="seg" data-seg="wall" data-opt="brick:벽돌,dusk:노을,plain:단색"></div></div>
     <div id="wgF" hidden><p class="help">홈 화면에 투명한 목록을 늘 띄워 둘 수 있습니다.</p><div class="bts"><button class="bt p" id="bWidget">홈 화면에 위젯 추가</button></div></div>
     <h3>애니메이션과 소리</h3>
-    <label class="f1">벽돌 파쇄 효과<input class="sw" type="checkbox" id="s-fx" data-set="fx"></label>
+    <label class="f1">부서지는 효과<input class="sw" type="checkbox" id="s-fx" data-set="fx"></label>
+    <div class="f1"><span>효과 모양</span><div class="seg" data-seg="style" data-opt="brick:벽돌,hammer:망치"></div></div>
     <div class="f1"><span>효과 속도</span><div class="seg" data-seg="speed" data-opt="normal:보통,fast:빠르게"></div></div>
     <label class="f1">파쇄 소리<input class="sw" type="checkbox" id="s-sound" data-set="sound"></label>
     <label class="f1"><span>진동<small id="hapN"></small></span><input class="sw" type="checkbox" id="s-hap" data-set="haptic"></label>
@@ -393,7 +394,7 @@ const Platform = (() => {
 const DATA = 'glassmemo.data', CONF = 'glassmemo.settings', UI = 'glassmemo.ui';
 const DEFAULTS = {
   fontSize: 18, color: '#fff6ea', shadow: true, outline: false, clear: 45, blur: 14, tone: 'dark', wall: 'brick',
-  fx: !matchMedia('(prefers-reduced-motion:reduce)').matches, speed: 'normal', sound: true, haptic: true, autoArchive: true, clickThrough: false
+  fx: !matchMedia('(prefers-reduced-motion:reduce)').matches, style: 'brick', speed: 'normal', sound: true, haptic: true, autoArchive: true, clickThrough: false
 };
 const REP = { none: '반복 없음', daily: '매일', ...Object.fromEntries([1, 2, 3, 4, 5, 6, 0].map(i => ['w' + i, '매주 ' + WD[i]])) };
 
@@ -402,7 +403,7 @@ const cleanSettings = s => {
   const num = (k, a, b) => { if (Number.isFinite(s[k])) o[k] = clamp(Math.round(s[k]), a, b); };
   num('fontSize', 12, 36); num('clear', 0, 100); num('blur', 0, 40);
   if (/^#[0-9a-f]{6}$/i.test(s.color)) o.color = s.color.toLowerCase();
-  for (const [k, v] of Object.entries({ tone: ['dark', 'light'], wall: ['brick', 'dusk', 'plain'], speed: ['normal', 'fast'] })) if (v.includes(s[k])) o[k] = s[k];
+  for (const [k, v] of Object.entries({ tone: ['dark', 'light'], wall: ['brick', 'dusk', 'plain'], speed: ['normal', 'fast'], style: ['brick', 'hammer'] })) if (v.includes(s[k])) o[k] = s[k];
   for (const k in DEFAULTS) if (typeof DEFAULTS[k] === 'boolean' && typeof s[k] === 'boolean') o[k] = s[k];
   return o;
 };
@@ -569,7 +570,7 @@ const Sync = (() => {
 const Sound = (() => {
   let ac, noise;
   return {
-    crush() {
+    crush(glass) {
       try {
         ac ??= new (window.AudioContext || window.webkitAudioContext)();
         ac.resume?.();
@@ -585,6 +586,16 @@ const Sound = (() => {
         o.frequency.setValueAtTime(170, t0); o.frequency.exponentialRampToValueAtTime(48, t0 + .13);
         og.gain.setValueAtTime(.65, t0); og.gain.exponentialRampToValueAtTime(.001, t0 + .17);
         o.connect(og).connect(out); o.start(t0); o.stop(t0 + .2);
+        if (glass) {                                                 // 쨍 깨지고 유리 조각이 떨어지는 소리
+          grain(t0, 5200, .7, .9, .16); grain(t0 + .03, 3000, 1, .5, .2);
+          for (let i = 0; i < 16; i++) {
+            const t = t0 + .05 + Math.random() ** 1.4 * .7, n = ac.createOscillator(), v = ac.createGain();
+            n.type = 'triangle'; n.frequency.value = 2200 + Math.random() * 4600;
+            v.gain.setValueAtTime(.11 * (1 - i / 20), t); v.gain.exponentialRampToValueAtTime(.001, t + .06 + Math.random() * .12);
+            n.connect(v).connect(out); n.start(t); n.stop(t + .2);
+          }
+          return;
+        }
         grain(t0, 1500, .6, .9, .11);                                  // 갈라지는 소리
         for (let i = 0; i < 13; i++) grain(t0 + .04 + Math.random() ** 1.5 * .5, 700 + Math.random() * 2600, 5, .55 * (1 - i / 16), .03 + Math.random() * .04); // 파편
       } catch {}
@@ -600,11 +611,17 @@ const Shatter = (() => {
   const fit = () => { dpr = Math.min(devicePixelRatio || 1, 2); cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; };
   addEventListener('resize', fit); fit();
 
-  const snapshot = (li, r) => {                                      // DOM 글자의 실제 줄 위치를 읽어 텍스처로 옮김
+  const HIT = .3;                                                   // 망치가 닿는 시각(초)
+  const snapshot = (li, r, glass) => {                                      // DOM 글자의 실제 줄 위치를 읽어 텍스처로 옮김
     const c = el('canvas', { width: Math.ceil(r.width * dpr), height: Math.ceil(r.height * dpr) }), x = c.getContext('2d');
     x.scale(dpr, dpr);
-    const bg = x.createLinearGradient(0, 0, 0, r.height); bg.addColorStop(0, '#c9644a'); bg.addColorStop(1, '#9c4430');
+    const bg = x.createLinearGradient(0, 0, 0, r.height); bg.addColorStop(0, glass ? 'rgba(112,164,180,.9)' : '#c9644a'); bg.addColorStop(1, glass ? 'rgba(52,96,114,.9)' : '#9c4430');
     x.fillStyle = bg; x.beginPath(); x.roundRect(0, 0, r.width, r.height, 12); x.fill();
+    if (glass) {                                                       // 유리에 비친 빛줄기
+      x.save(); x.clip(); x.fillStyle = 'rgba(255,255,255,.16)';
+      for (const [k, w] of [[.12, 46], [.2, 14], [.66, 70], [.8, 18]]) { const q = r.width * k; x.beginPath(); x.moveTo(q + r.height * .6, 0); x.lineTo(q + w + r.height * .6, 0); x.lineTo(q + w, r.height); x.lineTo(q, r.height); x.fill(); }
+      x.restore(); x.strokeStyle = 'rgba(235,252,255,.7)'; x.lineWidth = 1.5; x.beginPath(); x.roundRect(.75, .75, r.width - 1.5, r.height - 1.5, 11); x.stroke();
+    }
     const box = li.querySelector('.ck i').getBoundingClientRect();
     x.fillStyle = '#86e0cb'; x.beginPath(); x.roundRect(box.x - r.x, box.y - r.y, box.width, box.height, 6); x.fill();
     const node = li.querySelector('.x').firstChild, cs = getComputedStyle(node.parentNode), rg = document.createRange();
@@ -619,6 +636,51 @@ const Shatter = (() => {
     }
     flush();
     return c;
+  };
+
+  const cut = (pts, w, h) => {                                         // 조각을 항목 상자 안쪽만 남기고 자름
+    for (const [k, lim, sg] of [[0, 0, 1], [0, w, -1], [1, 0, 1], [1, h, -1]]) {
+      const out = [], ins = p => (p[k] - lim) * sg >= 0;
+      pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; if (ins(p)) out.push(p); if (ins(p) !== ins(q)) { const t = (lim - p[k]) / (q[k] - p[k]); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } });
+      pts = out; if (pts.length < 3) return null;
+    }
+    return pts;
+  };
+  const makeGlass = (li, at) => {                                        // 맞은 자리에서 거미줄처럼 금이 간 유리 조각
+    const r = li.getBoundingClientRect(), tex = snapshot(li, r, true), ps = [];
+    const ox = clamp(at.x - r.x, 4, r.width - 4), oy = clamp(at.y - r.y, 4, r.height - 4);
+    const far = Math.hypot(Math.max(ox, r.width - ox), Math.max(oy, r.height - oy)) + 20, rings = [0];
+    for (let d = 15; rings.at(-1) < far; d *= 1.32) rings.push(rings.at(-1) + Math.min(d, 74));
+    let n = 11, prev = null;
+    for (let j = 1; j < rings.length; j++) {
+      if (rings[j] > 90 && n === 11) { n = 22; prev = null; } if (rings[j] > 260 && n === 22) { n = 44; prev = null; }
+      const turn = .3, ring = d => Array.from({ length: n }, (_, i) => { const a = (i + turn + (Math.random() - .5) * .5) / n * Math.PI * 2, q = d * (1 + (Math.random() - .5) * .12); return [ox + Math.cos(a) * q, oy + Math.sin(a) * q]; });
+      const inner = prev || (j > 1 ? Array.from({ length: n }, (_, i) => { const e = ps.edge, m = e.length, f = i * m / n, a = e[Math.floor(f) % m], b = e[Math.ceil(f) % m]; return f % 1 ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : a; }) : null), outer = ring(rings[j]);
+      for (let i = 0; i < n; i++) {
+        const k = (i + 1) % n, pts = cut(inner ? [inner[i], outer[i], outer[k], inner[k]] : [[ox, oy], outer[i], outer[k]], r.width, r.height); if (!pts) continue;
+        const cx = pts.reduce((t, p) => t + p[0], 0) / pts.length, cy = pts.reduce((t, p) => t + p[1], 0) / pts.length, dx = cx - ox, dy = cy - oy, dist = Math.hypot(dx, dy) || 1, pow = 70 + 260 * Math.exp(-dist / 130) * (.5 + Math.random());
+        const path = new Path2D(); pts.forEach((p, q) => path[q ? 'lineTo' : 'moveTo'](p[0] - cx, p[1] - cy)); path.closePath();
+        ps.push({ path, cx, cy, x: r.x + cx, y: r.y + cy, a: 0, vx: dx / dist * pow + (Math.random() - .5) * 60, vy: dy / dist * pow * .4 - 20 - Math.random() * 110, va: (Math.random() - .5) * 8,
+          crack: HIT + dist / 3200, wait: HIT + .2 + dist / 2100 + Math.random() * .05, age: 0, life: .75 + Math.random() * .4, tint: Math.random() });
+      }
+      prev = ps.edge = outer;
+    }
+    const dust = Array.from({ length: 54 }, () => { const a = Math.random() * 6.283, v = 60 + Math.random() * 380; return { x: r.x + ox, y: r.y + oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, s: 1 + Math.random() * 2.4, wait: HIT, age: 0, life: .35 + Math.random() * .6, c: Math.random() < .5 ? '#f2feff' : '#a9dbe6' }; });
+    return { r, tex, ps, dust, glass: true, t: 0, hx: r.x + ox, hy: r.y + oy };
+  };
+  const hammer = b => {
+    const t = b.t, L = 118, side = b.hx + L + 14 > innerWidth ? -1 : 1, out = clamp((t - HIT - .16) / .2, 0, 1); if (out >= 1) return;
+    const a = t < .1 ? 1 + .35 * Math.sin(t / .1 * Math.PI / 2) : t < HIT ? 1.35 * (1 - ((t - .1) / (HIT - .1)) ** 2.4) : .3 * Math.sin(Math.min(1, (t - HIT) / .3) * Math.PI / 2);
+    g.save(); g.globalAlpha = Math.min(1, t / .07) * (1 - out);
+    g.setTransform(dpr * side, 0, 0, dpr, b.hx * dpr, b.hy * dpr); g.translate(L, -25); g.rotate(a);
+    g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 12 * dpr; g.shadowOffsetY = 5 * dpr;
+    const wood = g.createLinearGradient(0, -6, 0, 6); wood.addColorStop(0, '#d9a066'); wood.addColorStop(1, '#8a5527');
+    g.fillStyle = wood; g.beginPath(); g.roundRect(-L, -5, L + 12, 10, 5); g.fill();
+    g.fillStyle = '#2f3a40'; g.beginPath(); g.roundRect(-34, -6.5, 46, 13, 6); g.fill();
+    const steel = g.createLinearGradient(-L - 14, 0, -L + 14, 0); steel.addColorStop(0, '#7d8a92'); steel.addColorStop(.35, '#eef4f7'); steel.addColorStop(1, '#56626a');
+    g.fillStyle = steel; g.beginPath(); g.roundRect(-L - 12, -23, 24, 40, 3); g.fill(); g.shadowColor = 'transparent';
+    g.beginPath(); g.roundRect(-L - 15, 15, 30, 10, 3); g.fill(); g.beginPath(); g.roundRect(-L - 14, -25, 28, 7, 3); g.fill();
+    g.restore();
   };
 
   const make = (li, at) => {
@@ -661,26 +723,35 @@ const Shatter = (() => {
     for (const [id, b] of bursts) {
       const k = dt * b.speed;
       b.ps = b.ps.filter(p => step(p, k)); b.dust = b.dust.filter(p => step(p, k));
+      if (b.glass) b.t += k;
+      const jolt = b.glass && b.t > HIT && b.t < HIT + .16 ? Math.sin((b.t - HIT) * 110) * 2.2 * (1 - (b.t - HIT) / .16) : 0;
+      if (b.glass && b.t < HIT) { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.drawImage(b.tex, b.r.x, b.r.y, b.r.width, b.r.height); hammer(b); continue; }   // 치기 전에는 금 없는 온전한 유리
       for (const p of b.ps) {
         const f = 1 - p.age / p.life, c = Math.cos(p.a), s = Math.sin(p.a);
         g.globalAlpha = Math.min(1, f * 2.4);
-        g.setTransform(c * dpr, s * dpr, -s * dpr, c * dpr, p.x * dpr, p.y * dpr);
+        g.setTransform(c * dpr, s * dpr, -s * dpr, c * dpr, p.x * dpr, (p.y + jolt) * dpr);
         g.save(); g.clip(p.path); g.drawImage(b.tex, -p.cx, -p.cy, b.r.width, b.r.height);
+        if (b.glass) {
+          if (p.wait <= 0) { g.fillStyle = `rgba(255,255,255,${.3 * p.tint})`; g.fill(p.path); }
+          g.restore(); if (b.t >= p.crack) { g.lineWidth = 1; g.strokeStyle = 'rgba(240,253,255,.85)'; g.stroke(p.path); }
+          continue;
+        }
         g.fillStyle = p.tint < .5 ? `rgba(40,8,0,${.3 * p.tint})` : `rgba(255,205,175,${.3 * (p.tint - .5)})`; g.fill(p.path); g.restore();
         g.lineWidth = 1; g.strokeStyle = 'rgba(58,18,8,.65)'; g.stroke(p.path);
       }
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       for (const d of b.dust) if (d.wait <= 0) { g.globalAlpha = 1 - d.age / d.life; g.fillStyle = d.c; g.fillRect(d.x, d.y, d.s, d.s); }
-      g.globalAlpha = 1;
+      g.globalAlpha = 1; if (b.glass) hammer(b);
       if (!b.ps.length) { bursts.delete(id); b.end(); }
     }
     raf = bursts.size ? requestAnimationFrame(frame) : 0;
     if (!raf) g.clearRect(0, 0, innerWidth, innerHeight);
   };
   return {
-    run(id, li, at, speed) {
+    HIT,
+    run(id, li, at, speed, style) {
       return new Promise(res => {
-        const b = make(li, at); b.speed = speed; b.end = res; bursts.set(id, b);
+        const b = (style === 'hammer' ? makeGlass : make)(li, at); b.speed = speed; b.end = res; bursts.set(id, b);
         setTimeout(() => { bursts.delete(id); res(); }, 4000);           // 탭이 숨겨져 프레임이 멈춰도 반드시 끝나도록
         if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
       });
@@ -700,9 +771,9 @@ function toast(msg, undo, ms = undo ? 5000 : 3500) {
   while (toasts.length > 3) toasts[0].close();
 }
 
-function placeToasts() {                                            // 완료 목록을 가리지 않도록 그 바로 위에 띄움
-  const r = $('done').getBoundingClientRect(), free = $('settings').hidden && $('history').hidden;
-  $('toasts').style.bottom = free ? innerHeight - r.top + 8 + 'px' : ''; $('toasts').style.left = free ? r.left + r.width / 2 + 'px' : '';
+function placeToasts() {                                            // 할 일을 가리지 않도록 메모판 맨 아래쪽에 띄움
+  const r = $('board').getBoundingClientRect(), free = $('settings').hidden && $('history').hidden, st = $('toasts').style;
+  st.bottom = free ? Math.max(12, innerHeight - r.bottom + 14) + 'px' : ''; st.left = free ? r.left + r.width / 2 + 'px' : '';
 }
 
 /* ═════════ 6. 할 일 동작 ═════════ */
@@ -724,9 +795,10 @@ async function complete(id, li, at) {
   const { sample, ...rec } = t; rec.completedAt = Date.now(); S.done.unshift(rec);
   let w = null; if (t.rid) S.waiting.push(w = { ...t, id: uid(), due: nextDue(t.repeat) });
   save();
-  if (C.sound) Sound.crush();
-  if (C.haptic) buzz();
   let undone = false;
+  const ham = C.fx && C.style === 'hammer', sp = C.speed === 'fast' ? 1.9 : 1;
+  const boom = () => { if (undone) return; if (C.sound) Sound.crush(ham); if (C.haptic) buzz(); };
+  if (ham) setTimeout(boom, Shatter.HIT * 1000 / sp); else boom();
   toast(`완료: ${short(t.text)}`, () => {
     undone = true;
     if (!drop(S.done, id) && !drop(S.history, id)) return;
@@ -736,10 +808,9 @@ async function complete(id, li, at) {
   });
   breaking.add(id);
   if (document.activeElement?.closest?.('.row') === li) next?.querySelector('.ck')?.focus();
-  const sp = C.speed === 'fast' ? 1.9 : 1;
-  const h = li.offsetHeight, fx = C.fx ? Shatter.run(id, li, at, sp) : null;
+  const h = li.offsetHeight, fx = C.fx ? Shatter.run(id, li, at, sp, C.style) : null;
   li.classList.add('ghost'); li.inert = true; renderMeta();
-  li.animate([{ height: h + 'px', marginBottom: '8px', borderWidth: '1px' }, { height: 0, marginBottom: 0, borderWidth: 0 }], { duration: 260 / sp, delay: fx ? 420 / sp : 0, easing: 'ease-in-out', fill: 'both' });
+  li.animate([{ height: h + 'px', marginBottom: '8px', borderWidth: '1px' }, { height: 0, marginBottom: 0, borderWidth: 0 }], { duration: 260 / sp, delay: fx ? (ham ? 780 : 420) / sp : 0, easing: 'ease-in-out', fill: 'both' });
   await (fx || new Promise(r => setTimeout(r, 260)));
   if (undone) return;
   breaking.delete(id); li.remove(); renderMeta(); renderDone(id);
@@ -820,6 +891,7 @@ function renderMeta() {
   $('sampleNote').hidden = U.locked || !S.todos.some(t => t.sample);
   $('wait').hidden = !S.waiting.length; $('waitT').textContent = `다음 반복 예정 ${S.waiting.length}`;
 }
+const fitDone = () => $('done').style.setProperty('--dh', $('doneHead').offsetHeight + $('doneList').scrollHeight + 16 + 'px');   // 완료 칸이 꼭 필요한 만큼만 자리를 차지하게 함
 function renderDone(newId) {
   const items = S.done.filter(d => !breaking.has(d.id));
   $('doneList').replaceChildren(...items.map(d => {
@@ -831,7 +903,7 @@ function renderDone(newId) {
   }));
   $('doneCount').textContent = items.length;
   $('doneCount').classList.toggle('bump', !!newId); if (newId) { $('doneCount').style.animation = 'none'; $('doneCount').offsetWidth; $('doneCount').style.animation = ''; $('doneList').scrollTop = 0; }
-  $('doneList').hidden = U.fold || !items.length; $('bFold').setAttribute('aria-expanded', !U.fold);
+  $('doneList').hidden = U.fold || !items.length; $('bFold').setAttribute('aria-expanded', !U.fold); fitDone();
   $('bClear').disabled = U.locked || !items.length; placeToasts();
 }
 const release = () => { busy = null; if (pending) render(); };
@@ -1027,7 +1099,7 @@ document.querySelectorAll('[data-seg]').forEach(s => s.replaceChildren(...s.data
 $('pal').append(...PAL.map(c => { const b = el('button', { type: 'button', onclick: () => set('color', c) }); b.dataset.c = c; b.style.setProperty('--c', c); b.setAttribute('aria-label', '글씨 색 ' + c); return b; }),
   el('input', { type: 'color', id: 's-color', title: '직접 고르기', ariaLabel: '글씨 색 직접 고르기', oninput() { set('color', this.value); } }));
 document.querySelectorAll('[data-set]').forEach(i => i.addEventListener('input', () => set(i.dataset.set, i.type === 'checkbox' ? i.checked : +i.value)));
-repSelect($('newRep'), 'none');
+repSelect($('newRep'), 'none'); new ResizeObserver(fitDone).observe($('board'));
 $('newText').value = U.draft || ''; $('newText').oninput = e => { U.draft = e.target.value; saveUI(); };
 $('newText').onkeydown = e => { if (Platform.android && e.key === 'Enter') { e.preventDefault(); e.target.blur(); setTimeout(() => $('add').requestSubmit()); return; }   // 휴대폰 자판은 늘 조합 중이라, 조합을 끝낸 뒤 추가
   if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault(); };       // 한글 조합 중 Enter로 중복 추가되는 문제 방지
