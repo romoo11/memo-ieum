@@ -89,6 +89,9 @@ ok('위젯에서 완료 (앱을 열지 않고)', find(r'할 일 %d개' % (n0 - 1
 tap('할 일 추가', pick=lambda n: True); time.sleep(3)
 ok('위젯 + 로 입력칸 열림', 'mInputShown=true' in sh('dumpsys input_method')); sh('input text bread'); sh('input keyevent ENTER'); time.sleep(2); home()
 ok('적은 할 일이 위젯에 바로 보임', find(r'^bread', wait=10) is not None)
+for i in range(4):                                                         # 홈으로 돌아오는 순간 갱신이 빠지지 않는지 되풀이
+    tap('할 일 추가', pick=lambda n: True); time.sleep(2); sh(f'input text again{i}'); sh('input keyevent ENTER'); time.sleep(.3 + i * .4); sh('input keyevent HOME')
+    ok(f'되풀이 {i + 1}: 위젯에 바로 보임', find(rf'^again{i}', wait=12) is not None)
 sh(f'am force-stop {PK}'); open_app()
 ok('껐다 켜도 남음', find(r'^bread', wait=40, pick=row) is not None)
 tap(r'^설정\||\|설정$')

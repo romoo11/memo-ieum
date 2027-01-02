@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -37,7 +38,8 @@ public class Widget extends AppWidgetProvider {
         PendingIntent show = PendingIntent.getActivity(c, 0, open, keep | PendingIntent.FLAG_IMMUTABLE);
         v.setOnClickPendingIntent(R.id.head, show); v.setOnClickPendingIntent(R.id.empty, show);
         v.setOnClickPendingIntent(R.id.plus, PendingIntent.getActivity(c, 1, new Intent(open).putExtra(MainActivity.ADD, true), keep | PendingIntent.FLAG_IMMUTABLE));
-        v.setRemoteAdapter(R.id.list, new Intent(c, WidgetList.class)); v.setEmptyView(R.id.list, R.id.empty);
+        // 내용마다 주소를 다르게 해, 갱신 신호를 놓쳐도 홈 화면이 목록을 반드시 새로 읽게 함
+        v.setRemoteAdapter(R.id.list, new Intent(c, WidgetList.class).setData(Uri.parse("memo:" + Integer.toHexString(s.toString().hashCode())))); v.setEmptyView(R.id.list, R.id.empty);
         v.setPendingIntentTemplate(R.id.list, PendingIntent.getBroadcast(c, 2, new Intent(c, Widget.class).setAction(TAP), keep | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0)));
         m.updateAppWidget(ids, v);
         m.notifyAppWidgetViewDataChanged(ids, R.id.list);
