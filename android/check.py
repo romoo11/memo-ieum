@@ -48,7 +48,11 @@ def ok(name, v):
     if not v: shot('fail'); print([label(x) for x in nodes()]); print(sh('logcat -d *:S chromium:V AndroidRuntime:E AppWidget:W RemoteViews:W', ok=False)[-5000:]); raise SystemExit('실패: ' + name)
     print('통과:', name, flush=True)
 def open_app(): sh(f'am start -W -n {PK}/.MainActivity'); time.sleep(2)
-def home(): sh('input keyevent HOME'); time.sleep(2)
+page = 0                                                                   # 위젯이 놓인 홈 화면 쪽 (첫 쪽에 자리가 없으면 다음 쪽에 놓임)
+def side(): sh(f'input swipe {w[0]*85//100} {w[1]*45//100} {w[0]*12//100} {w[1]*45//100} 150'); time.sleep(1.2)
+def home(rest=2):
+    sh('input keyevent HOME'); time.sleep(rest)
+    for _ in range(page): side()
 
 sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put secure immersive_mode_confirmations confirmed')
 adb('install', '-r', sys.argv[1]); sh('logcat -c')
@@ -76,7 +80,10 @@ tap('홈 화면에 위젯 추가', pick=lambda n: 'Button' in n.get('class'))
 shot('pin')
 tap(r'(?i)^add( automatically| to home screen)?\|', wait=20); time.sleep(3)
 home()
-ok('위젯이 홈 화면에 보임', find(r'할 일 \d+개', wait=30) is not None); ok('위젯에 방금 적은 할 일', find(r'^milk') is not None); shot('widget')
+print('위젯 등록:', len(re.findall(r'provider=.*memoieum', sh('dumpsys appwidget'))), flush=True)
+while find(r'할 일 \d+개', wait=12) is None and page < 2: side(); page += 1
+print('위젯이 놓인 쪽:', page + 1, flush=True)
+ok('위젯이 홈 화면에 보임', find(r'할 일 \d+개', wait=10) is not None); ok('위젯에 방금 적은 할 일', find(r'^milk') is not None); shot('widget')
 n0 = int(re.search(r'할 일 (\d+)개', label(find(r'할 일 \d+개')))[1])
 at = 'input tap %d %d' % mid(find(r'^milk'))
 sh(at); time.sleep(1.5); pic = adb('exec-out', 'screencap -p', raw=True); sh(at); time.sleep(25)      # 사람처럼 바로 다시 누름
@@ -90,7 +97,7 @@ tap('할 일 추가', pick=lambda n: True); time.sleep(3)
 ok('위젯 + 로 입력칸 열림', 'mInputShown=true' in sh('dumpsys input_method')); sh('input text bread'); sh('input keyevent ENTER'); time.sleep(2); home()
 ok('적은 할 일이 위젯에 바로 보임', find(r'^bread', wait=10) is not None)
 for i in range(4):                                                         # 홈으로 돌아오는 순간 갱신이 빠지지 않는지 되풀이
-    tap('할 일 추가', pick=lambda n: True); time.sleep(2); sh(f'input text again{i}'); sh('input keyevent ENTER'); time.sleep(.3 + i * .4); sh('input keyevent HOME')
+    tap('할 일 추가', pick=lambda n: True); time.sleep(2); sh(f'input text again{i}'); sh('input keyevent ENTER'); time.sleep(.3 + i * .4); home(.8 if page else 0)
     ok(f'되풀이 {i + 1}: 위젯에 바로 보임', find(rf'^again{i}', wait=12) is not None)
 sh(f'am force-stop {PK}'); open_app()
 ok('껐다 켜도 남음', find(r'^bread', wait=40, pick=row) is not None)
